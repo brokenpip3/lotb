@@ -25,7 +25,7 @@ jobs:
       matrix:
         test: ["pytest", "fmt", "mypy", "flake-check", "coverage"]
     steps:
-    - uses: NixOS/nix-installer-action@62c1943b776c509394b550f3f983adc14e9212d6
+    - uses: NixOS/nix-installer-action@525a109640dd0e2661aece85cabc342927c86c4e
       with:
         extra-conf: |
           experimental-features = nix-command flakes
@@ -36,6 +36,6 @@ jobs:
 
     - name: Coverage comment
       if: matrix.test == 'coverage'
-      uses: py-cov-action/python-coverage-comment-action@07249dd712cd2464873eb8a59a24f97fd281e76f # v4.6
+      uses: py-cov-action/python-coverage-comment-action@281cb0dcb5b15d4773037d51873558fddc5a7df8 # v4.7
       with:
         GITHUB_TOKEN: ${{ github.token }}
