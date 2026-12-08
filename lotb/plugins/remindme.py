@@ -1,7 +1,6 @@
 import re
 from datetime import datetime
 from datetime import timedelta
-from typing import Dict
 
 from telegram import Update
 from telegram.ext import ContextTypes
@@ -192,7 +191,7 @@ class Plugin(PluginBase):
       return ToolResult(False, {}, "failed to set reminder due to database or scheduling error")
 
   def _get_time_delta(self, amount: int, unit: str) -> timedelta:
-    unit_map: Dict[str, timedelta] = {
+    unit_map: dict[str, timedelta] = {
       "m": timedelta(minutes=amount),
       "h": timedelta(hours=amount),
       "d": timedelta(days=amount),

@@ -1,6 +1,4 @@
 from typing import Any
-from typing import Dict
-from typing import List
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
@@ -57,7 +55,7 @@ class ConversationHistory:
       (user_id, chat_id, role, truncated_content),
     )
 
-  def get_conversation_history(self, user_id: int, chat_id: int) -> List[Dict[str, Any]]:
+  def get_conversation_history(self, user_id: int, chat_id: int) -> list[dict[str, Any]]:
     if self.plugin.db_cursor:
       self.plugin.db_cursor.execute(
         "SELECT role, content FROM llm WHERE user_id = ? AND chat_id = ? ORDER BY timestamp ASC",

@@ -1,6 +1,5 @@
 import random
-from typing import List
-from typing import Tuple
+import sqlite3
 
 import httpx
 from telegram import Update
@@ -35,7 +34,7 @@ class Plugin(PluginBase):
     # trigger migration from previous plugin versions
     try:
       self.db_cursor.execute("SELECT file_type FROM images LIMIT 1")
-    except Exception:
+    except sqlite3.OperationalError:
       self.log_info("migrating 001: images table add file_type column")
       self.db_cursor.execute("ALTER TABLE images ADD COLUMN file_type TEXT NOT NULL DEFAULT 'photo'")
       self.db_cursor.execute("UPDATE images SET file_type = 'photo' WHERE file_type IS NULL")
@@ -242,7 +241,7 @@ class Plugin(PluginBase):
     if not result.ok:
       await self.reply_message(update, context, result.error or "Action failed")
 
-  def get_media_list(self, chat_id: int) -> List[Tuple[str, str]]:
+  def get_media_list(self, chat_id: int) -> list[tuple[str, str]]:
     if self.db_cursor:
       self.db_cursor.execute("SELECT name, file_type FROM images WHERE chat_id = ?", (chat_id,))
       return self.db_cursor.fetchall()

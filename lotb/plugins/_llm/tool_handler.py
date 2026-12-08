@@ -1,18 +1,14 @@
 import json
 from typing import Any
-from typing import Dict
-from typing import List
-from typing import Optional
 from typing import TYPE_CHECKING
 
 from mcp import ClientSession
-from pydantic import AnyUrl
-from pydantic import parse_obj_as
 
 from .mcp_manager import MCPSessionManager
 
 if TYPE_CHECKING:
   from lotb.common.plugin_class import PluginBase
+
   from .mcp_manager import MCPManager
 
 
@@ -22,9 +18,8 @@ class ToolHandler:
     self.mcp = mcp_manager
 
   @MCPSessionManager.with_session("reading resource", "")
-  async def read_resource_from_session(self, session: ClientSession, server_cfg: Dict[str, Any], uri: str) -> str:
-    url_obj = parse_obj_as(AnyUrl, uri)
-    result = await session.read_resource(url_obj)
+  async def read_resource_from_session(self, session: ClientSession, server_cfg: dict[str, Any], uri: str) -> str:
+    result = await session.read_resource(uri)
 
     if hasattr(result, "contents") and result.contents:
       content_parts = []
@@ -40,7 +35,7 @@ class ToolHandler:
 
   @MCPSessionManager.with_session("calling tool", "")
   async def call_tool_from_session(
-    self, session: ClientSession, server_cfg: Dict[str, Any], tool_name: str, tool_args: Dict[str, Any]
+    self, session: ClientSession, server_cfg: dict[str, Any], tool_name: str, tool_args: dict[str, Any]
   ) -> str:
     self.plugin.log_info(f"calling tool '{tool_name}' with args: {tool_args}")
 
@@ -65,7 +60,7 @@ class ToolHandler:
       self.plugin.log_warning(f"failed to read resource {uri}: {e}")
       return f"error reading resource: {e}"
 
-  async def call_tool(self, tool_name: str, tool_args: Dict[str, Any]) -> str:
+  async def call_tool(self, tool_name: str, tool_args: dict[str, Any]) -> str:
     server_cfg = self.mcp.tool_to_server_map.get(tool_name)
     if not server_cfg:
       self.plugin.log_warning(
@@ -81,7 +76,7 @@ class ToolHandler:
       self.plugin.log_warning(f"tool call failed: {e}")
       return f"tool call failed: {e}"
 
-  async def create_resource_tools(self, resources: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+  async def create_resource_tools(self, resources: list[dict[str, Any]]) -> list[dict[str, Any]]:
     resource_tools = []
 
     for resource in resources:
@@ -104,15 +99,15 @@ class ToolHandler:
 
     return resource_tools
 
-  def find_resource_uri_for_tool(self, tool_name: str, tools: List[Dict[str, Any]]) -> Optional[str]:
+  def find_resource_uri_for_tool(self, tool_name: str, tools: list[dict[str, Any]]) -> str | None:
     for tool in tools:
       if tool.get("type") == "function" and tool["function"]["name"] == tool_name and "_resource_uri" in tool:
         return tool["_resource_uri"]
     return None
 
   async def execute_tool_call(
-    self, tool_call, messages: List[Dict[str, Any]], tools: List[Dict[str, Any]]
-  ) -> Optional[str]:
+    self, tool_call, messages: list[dict[str, Any]], tools: list[dict[str, Any]]
+  ) -> str | None:
     tool_name = tool_call.function.name
     tool_args_str = tool_call.function.arguments
     self.plugin.log_info(f"attempting to call tool: {tool_name}")
@@ -136,8 +131,8 @@ class ToolHandler:
     return await self._handle_mcp_tool(tool_name, tool_args, tool_call, messages)
 
   async def _handle_resource_tool(
-    self, tool_name: str, tool_call, messages: List[Dict[str, Any]], tools: List[Dict[str, Any]]
-  ) -> Optional[str]:
+    self, tool_name: str, tool_call, messages: list[dict[str, Any]], tools: list[dict[str, Any]]
+  ) -> str | None:
     resource_uri = self.find_resource_uri_for_tool(tool_name, tools)
     if not resource_uri:
       content = f"error: resource not found for tool '{tool_name}'"
@@ -148,8 +143,8 @@ class ToolHandler:
     return "continue"
 
   async def _handle_mcp_tool(
-    self, tool_name: str, tool_args: Dict[str, Any], tool_call, messages: List[Dict[str, Any]]
-  ) -> Optional[str]:
+    self, tool_name: str, tool_args: dict[str, Any], tool_call, messages: list[dict[str, Any]]
+  ) -> str | None:
     content = await self.call_tool(tool_name, tool_args)
     messages.append({"role": "tool", "tool_call_id": tool_call.id, "content": content})
     return "continue" if not content.startswith("error") else None

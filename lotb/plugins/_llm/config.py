@@ -1,10 +1,8 @@
 from typing import Any
-from typing import Dict
-from typing import List
 
 
 class LLMConfig:
-  def __init__(self, config_dict: Dict[str, Any]):
+  def __init__(self, config_dict: dict[str, Any]):
     plugin_cfg = config_dict.get("plugins.llm", {}) if config_dict else {}
     self.apikey = plugin_cfg.get("apikey")
     self.model = plugin_cfg.get("model")
@@ -14,7 +12,7 @@ class LLMConfig:
     self.system_prompt = plugin_cfg.get("system_prompt")
     self.mcp_servers = plugin_cfg.get("mcpservers", [])
 
-  def validate(self) -> List[str]:
+  def validate(self) -> list[str]:
     warnings = []
 
     if not self.apikey:

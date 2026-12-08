@@ -11,12 +11,13 @@ lotb = "lotb.lotb:main"
 
 [tool.poetry.dependencies]
 python = ">=3.13,<3.14"
-python-telegram-bot = {extras = ["job-queue"], version = "^22.7"}
-feedparser = "^6.0.12"
+python-telegram-bot = {extras = ["job-queue"], version = "^22.8"}
+feedparser = "^6.0.14"
 python-dateutil = "^2.9.0.post0"
-typing-extensions = "^4.15.0"
-litellm = "^1.86.0"
-jsonschema = "^4.25.0"
+typing-extensions = "^4.16.0"
+litellm = "^1.108.0"
+mcp = "^2.3.0"
+jsonschema = "^4.26.0"
 
 [tool.poetry.group.dev.dependencies]
 pytest = "^9.0.2"
@@ -31,7 +32,14 @@ pythonpath = ["lotb"]
 line-length = 120
 indent-width = 2
 
+[tool.ruff.lint.per-file-ignores]
+"lotb/common/tools.py" = ["BLE001"]
+"lotb/lotb.py" = ["BLE001"]
+"lotb/plugins/_llm/{assistant,mcp_manager,simple,tool_handler}.py" = ["BLE001"]
+"lotb/plugins/{prometheus_alerts,remindme,tickets18}.py" = ["BLE001"]
+
 [tool.ruff.format]
+exclude = ["*.md"]
 quote-style = "double"
 indent-style = "space"
 

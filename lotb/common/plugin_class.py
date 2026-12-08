@@ -1,10 +1,8 @@
 import logging
 import re
 import sqlite3
+from collections.abc import Callable
 from contextlib import contextmanager
-from typing import Callable
-from typing import Dict
-from typing import List
 
 import httpx
 import litellm
@@ -15,6 +13,8 @@ from telegram.ext import JobQueue
 
 from lotb.common.commands import command_arguments
 from lotb.common.tools import PluginTool
+
+logger = logging.getLogger(__name__)
 
 
 class SecurityValidator:
@@ -57,9 +57,9 @@ class PluginBase:
     self.config = None
     self.connection = None
     self.db_cursor = None
-    self.admin_ids: List[int] = []
-    self.pattern_actions: Dict[str, Callable] = {}
-    self.auth_group_ids: List[int] = []
+    self.admin_ids: list[int] = []
+    self.pattern_actions: dict[str, Callable] = {}
+    self.auth_group_ids: list[int] = []
     self.auth_group_enabled = False
     self.security_validator = SecurityValidator()
     self.plugins: dict[str, PluginBase] = {}
@@ -143,16 +143,16 @@ class PluginBase:
       await context.bot.send_chat_action(chat_id=update.effective_chat.id, action=ChatAction.TYPING)
 
   def log_info(self, message: str):
-    logging.info(f"[{self.name}] {message}")
+    logger.info(f"[{self.name}] {message}")
 
   def log_warning(self, message: str):
-    logging.warning(f"[{self.name}] {message}")
+    logger.warning(f"[{self.name}] {message}")
 
   def log_error(self, message: str):
-    logging.error(f"[{self.name}] {message}")
+    logger.error(f"[{self.name}] {message}")
 
   def log_debug(self, message: str):
-    logging.debug(f"[{self.name}] {message}")
+    logger.debug(f"[{self.name}] {message}")
 
   def set_job_queue(self, job_queue: JobQueue):
     pass
@@ -211,7 +211,7 @@ class PluginBase:
         response = await litellm.acompletion(**filtered_params)
       return response
     except httpx.HTTPError as e:
-      self.log_error(f"llm completion failed: {str(e)}")
+      self.log_error(f"llm completion failed: {e!s}")
       raise
 
   async def execute(self, update: Update, context: ContextTypes.DEFAULT_TYPE):
