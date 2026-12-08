@@ -6,31 +6,31 @@
 |------------------------------------ | -------: | -------: | ------: | --------: |
 | lotb/common/commands.py             |        9 |        0 |    100% |           |
 | lotb/common/config.py               |       33 |        0 |    100% |           |
-| lotb/common/plugin\_class.py        |      157 |        2 |     99% |     69-70 |
+| lotb/common/plugin\_class.py        |      156 |        2 |     99% |     69-70 |
 | lotb/common/tools.py                |       59 |        4 |     93% | 63, 95-97 |
 | lotb/common/version.py              |        2 |        2 |      0% |       1-3 |
-| lotb/lotb.py                        |      198 |       14 |     93% |60-61, 70-71, 75-76, 118-122, 226-227, 257 |
+| lotb/lotb.py                        |      199 |       14 |     93% |61-62, 71-72, 76-77, 119-123, 227-228, 258 |
 | lotb/plugins/\_llm/\_\_init\_\_.py  |        5 |        0 |    100% |           |
-| lotb/plugins/\_llm/assistant.py     |      239 |       28 |     88% |53, 56, 62-63, 116-122, 138, 141-148, 168, 181, 198, 242, 253, 342, 345-346, 350-351 |
-| lotb/plugins/\_llm/config.py        |       31 |        2 |     94% |    28, 30 |
-| lotb/plugins/\_llm/history.py       |       28 |        3 |     89% |34, 67, 71 |
-| lotb/plugins/\_llm/mcp\_manager.py  |       97 |       13 |     87% |28, 69-74, 119-123, 129-132 |
+| lotb/plugins/\_llm/assistant.py     |      236 |       28 |     88% |51, 54, 60-61, 114-120, 136, 139-146, 166, 179, 196, 240, 251, 340, 343-344, 348-349 |
+| lotb/plugins/\_llm/config.py        |       29 |        2 |     93% |    26, 28 |
+| lotb/plugins/\_llm/history.py       |       26 |        3 |     88% |32, 65, 69 |
+| lotb/plugins/\_llm/mcp\_manager.py  |       97 |       44 |     55% |22-28, 32-37, 51-53, 70-75, 100-115, 118-125, 128-134, 137, 140 |
 | lotb/plugins/\_llm/prompts.py       |       11 |        0 |    100% |           |
-| lotb/plugins/\_llm/simple.py        |       75 |       11 |     85% |35, 38, 51-52, 87, 98-100, 103-105 |
-| lotb/plugins/\_llm/tool\_handler.py |      102 |       12 |     88% |39, 60, 64-66, 71-74, 80-82, 111, 143 |
-| lotb/plugins/image.py               |      183 |       11 |     94% |38-41, 99-100, 136, 144, 160, 238-239 |
+| lotb/plugins/\_llm/simple.py        |       74 |       11 |     85% |35, 38, 51-52, 87, 98-100, 103-105 |
+| lotb/plugins/\_llm/tool\_handler.py |       96 |       12 |     88% |34, 55, 59-61, 66-69, 75-77, 106, 138 |
+| lotb/plugins/image.py               |      182 |       11 |     94% |37-40, 98-99, 135, 143, 159, 237-238 |
 | lotb/plugins/llm.py                 |       33 |        5 |     85% |24-25, 47-49 |
-| lotb/plugins/memo.py                |       89 |       10 |     89% |65, 136-139, 145-146, 154-155, 167 |
+| lotb/plugins/memo.py                |       88 |       10 |     89% |64, 135-138, 144-145, 153-154, 166 |
 | lotb/plugins/notes.py               |       65 |        8 |     88% |47, 53, 55, 63, 91-92, 97, 114 |
 | lotb/plugins/prometheus\_alerts.py  |       95 |       16 |     83% |23, 40-42, 81-82, 88-89, 110, 114-119, 141-142 |
-| lotb/plugins/quote.py               |       84 |        3 |     96% |78, 139-141 |
+| lotb/plugins/quote.py               |       83 |        3 |     96% |77, 138-140 |
 | lotb/plugins/readwise.py            |       54 |        4 |     93% |     69-73 |
-| lotb/plugins/remindme.py            |      138 |       15 |     89% |74-77, 85-86, 119, 130, 134, 136, 142-143, 207-208, 244-245, 254 |
-| lotb/plugins/rssfeed.py             |       60 |       10 |     83% |22, 24, 30, 71-73, 76-81, 87 |
+| lotb/plugins/remindme.py            |      137 |       15 |     89% |73-76, 84-85, 118, 129, 133, 135, 141-142, 206-207, 243-244, 253 |
+| lotb/plugins/rssfeed.py             |       59 |       10 |     83% |21, 23, 29, 70-72, 75-80, 86 |
 | lotb/plugins/socialfix.py           |       51 |        3 |     94% | 71, 78-79 |
 | lotb/plugins/tickets18.py           |      286 |       11 |     96% |76, 201, 238, 241-242, 244, 261, 276, 289, 314, 319 |
 | lotb/plugins/welcome.py             |       22 |        0 |    100% |           |
-| **TOTAL**                           | **2206** |  **187** | **92%** |           |
+| **TOTAL**                           | **2187** |  **218** | **90%** |           |
 
 3 empty files skipped.
 
