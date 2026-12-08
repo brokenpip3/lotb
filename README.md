@@ -162,6 +162,7 @@ Be aware that these are the plugins that I wrote for my own use, and they may or
 
   **Assistant Mode:** Extends simple mode with tools from enabled plugins and optional MCP (Model Context Protocol) tools and resources from [streamable http](https://modelcontextprotocol.io/docs/concepts/transports#streamable-http) servers.
   Enable with `assistant = true`. Local plugin tools require no MCP server and respect each plugin's permissions.
+  Set `memory = true` to enable durable memory for private assistant chats. The bot uses the configured model to extract facts from user requests in batches every two minutes and performs daily cleanup. Use `/llm forget` to clear durable memory in the current private chat, or `/llm reset` to clear the recent transcript.
 
   ```toml
   [plugins.llm]
@@ -171,6 +172,7 @@ Be aware that these are the plugins that I wrote for my own use, and they may or
   friendlyname = "Dino" # optional: set a friendly name to trigger the plugin without /llm command
   maxhistory = 3 # optional: individual messages to keep per user and chat, default 3
   assistant = false # optional: enable local plugin tools and MCP capabilities, default false
+  memory = false # optional: opt in to durable memory for private assistant chats
 
   # Optional; only used when assistant = true
   [[plugins.llm.mcpservers]]

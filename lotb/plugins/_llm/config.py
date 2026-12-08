@@ -10,6 +10,7 @@ class LLMConfig:
     self.assistant_mode = plugin_cfg.get("assistant", False)
     self.friendly_name = plugin_cfg.get("friendlyname")
     self.system_prompt = plugin_cfg.get("system_prompt")
+    self.memory_enabled = plugin_cfg.get("memory", False) is True
     self.mcp_servers = plugin_cfg.get("mcpservers", [])
 
   def validate(self) -> list[str]:

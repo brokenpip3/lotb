@@ -35,3 +35,8 @@ timezone = "Europe/Rome"
 
 [plugins.yourplugin]
 enabled = true
+
+[plugins.llm]
+enabled = false
+assistant = false
+memory = false

@@ -65,6 +65,14 @@ class MCPManager:
     self.tool_to_server_map: dict[str, dict[str, Any]] = {}
     self.resource_to_server_map: dict[str, dict[str, Any]] = {}
 
+  def is_private_capability(self, name: str, uri: str | None = None) -> bool:
+    if uri is not None:
+      return any(uri in server.get("assistant_resources", []) for server in self.servers)
+    return any(name in server.get("assistant_tools", []) for server in self.servers)
+
+  def has_private_capabilities(self) -> bool:
+    return any(server.get("assistant_tools") or server.get("assistant_resources") for server in self.servers)
+
   @MCPSessionManager.with_session("loading tools", [])
   async def list_tools(self, session: ClientSession, server_cfg: dict[str, Any]) -> list[Any]:
     tools = await load_mcp_tools(session=session, format="openai")
