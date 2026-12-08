@@ -93,3 +93,25 @@ def test_database_rejects_cross_chat_edge():
          VALUES (1, 7, ?, 'starts at', ?, 1)""",
       (subject, target),
     )
+
+
+def test_extraction_reuses_the_existing_fact_key_for_a_correction():
+  from lotb.plugins._llm.memory_jobs import parse_facts
+
+  store = MemoryStore(sqlite3.connect(":memory:"))
+  scope = (1, 7)
+  store.enqueue(scope, 1, "Project Night Shift starts at 9 AM")
+  first = store.claim()
+  assert first is not None
+  store.complete(first, [MemoryFact("Night Shift", "release starts at", "9 AM")])
+  text = "Correction: Night Shift release starts at 10 AM, replacing the previous 9 AM start"
+  store.enqueue(scope, 2, text)
+  second = store.claim()
+  assert second is not None
+  output = (
+    '[{"subject":"Night Shift release","relation":"launch time","target":"10 AM",'
+    '"evidence":"replacing the previous 9 AM start","correction":true,"replaces":1}]'
+  )
+  facts = parse_facts(output, text, [MemoryFact("Night Shift", "release starts at", "9 AM")])
+  store.complete(second, facts)
+  assert store.recall(scope, "Night Shift") == ["Night Shift release starts at 10 AM"]

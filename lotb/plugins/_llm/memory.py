@@ -167,6 +167,15 @@ class MemoryStore:
         )
 
   def recall(self, scope: Scope, text: str) -> list[str]:
+    return [
+      f"{subject} {relation} {target}" + (" (conflicting records)" if conflicted else "")
+      for subject, relation, target, conflicted in self._recall_rows(scope, text)
+    ]
+
+  def correction_candidates(self, scope: Scope, text: str) -> list[MemoryFact]:
+    return [MemoryFact(subject, relation, target) for subject, relation, target, _ in self._recall_rows(scope, text)]
+
+  def _recall_rows(self, scope: Scope, text: str) -> list[tuple[str, str, str, int]]:
     terms = list(dict.fromkeys(re.findall(r"[^\W_]+", text[:2000].casefold())))[:32]
     if not terms:
       return []
@@ -174,7 +183,7 @@ class MemoryStore:
     mask = (1 << 64) - 1
     token = f"c{scope[0] & mask:016x}u{scope[1] & mask:016x}"
     query = f'scope_token : "{token}" AND name : ({query})'
-    rows = self.db.execute(
+    return self.db.execute(
       """WITH seeds AS (
            SELECT n.id FROM assistant_memory_search f JOIN assistant_memory_nodes n ON n.id = f.rowid
            WHERE assistant_memory_search MATCH ? AND n.chat_id = ? AND n.user_id = ?
@@ -192,11 +201,7 @@ class MemoryStore:
            AND e.relation != 'alias of' AND (e.subject IN related OR e.target IN related)
          ORDER BY e.source_message DESC, e.subject, e.relation, e.target LIMIT 8""",
       (query, *scope, *scope, *scope),
-    )
-    return [
-      f"{subject} {relation} {target}" + (" (conflicting records)" if conflicted else "")
-      for subject, relation, target, conflicted in rows
-    ]
+    ).fetchall()
 
   def maintain(self) -> None:
     with self.db:
