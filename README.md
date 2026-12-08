@@ -7,19 +7,21 @@
 | lotb/common/commands.py             |        9 |        0 |    100% |           |
 | lotb/common/config.py               |       33 |        0 |    100% |           |
 | lotb/common/plugin\_class.py        |      156 |        2 |     99% |     69-70 |
-| lotb/common/tools.py                |       59 |        4 |     93% | 63, 95-97 |
+| lotb/common/tools.py                |       63 |        4 |     94% |73, 106-108 |
 | lotb/common/version.py              |        2 |        2 |      0% |       1-3 |
 | lotb/lotb.py                        |      199 |       14 |     93% |61-62, 71-72, 76-77, 119-123, 227-228, 258 |
 | lotb/plugins/\_llm/\_\_init\_\_.py  |        5 |        0 |    100% |           |
-| lotb/plugins/\_llm/assistant.py     |      236 |       28 |     88% |51, 54, 60-61, 114-120, 136, 139-146, 166, 179, 196, 240, 251, 340, 343-344, 348-349 |
-| lotb/plugins/\_llm/config.py        |       29 |        2 |     93% |    26, 28 |
+| lotb/plugins/\_llm/assistant.py     |      288 |       47 |     84% |49-51, 61, 64, 70-71, 130-136, 154, 157-164, 184, 197, 219, 263, 274, 317-326, 359-360, 371-374, 386-387, 402, 405-406, 410-411 |
+| lotb/plugins/\_llm/config.py        |       30 |        2 |     93% |    27, 29 |
 | lotb/plugins/\_llm/history.py       |       26 |        3 |     88% |32, 65, 69 |
-| lotb/plugins/\_llm/mcp\_manager.py  |       97 |       44 |     55% |22-28, 32-37, 51-53, 70-75, 100-115, 118-125, 128-134, 137, 140 |
+| lotb/plugins/\_llm/mcp\_manager.py  |      103 |       45 |     56% |22-28, 32-37, 51-53, 70, 78-83, 108-123, 126-133, 136-142, 145, 148 |
+| lotb/plugins/\_llm/memory.py        |       76 |        2 |     97% |   83, 181 |
+| lotb/plugins/\_llm/memory\_jobs.py  |       67 |       14 |     79% |31, 35, 51, 68-70, 91, 97-99, 102-105 |
 | lotb/plugins/\_llm/prompts.py       |       11 |        0 |    100% |           |
 | lotb/plugins/\_llm/simple.py        |       74 |       11 |     85% |35, 38, 51-52, 87, 98-100, 103-105 |
-| lotb/plugins/\_llm/tool\_handler.py |       96 |       12 |     88% |34, 55, 59-61, 66-69, 75-77, 106, 138 |
+| lotb/plugins/\_llm/tool\_handler.py |       96 |       11 |     89% |34, 55, 59-61, 66-69, 75-77, 138 |
 | lotb/plugins/image.py               |      182 |       11 |     94% |37-40, 98-99, 135, 143, 159, 237-238 |
-| lotb/plugins/llm.py                 |       33 |        5 |     85% |24-25, 47-49 |
+| lotb/plugins/llm.py                 |       50 |       11 |     78% |27-28, 45, 50, 59-60, 63-64, 70-72 |
 | lotb/plugins/memo.py                |       88 |       10 |     89% |64, 135-138, 144-145, 153-154, 166 |
 | lotb/plugins/notes.py               |       65 |        8 |     88% |47, 53, 55, 63, 91-92, 97, 114 |
 | lotb/plugins/prometheus\_alerts.py  |       95 |       16 |     83% |23, 40-42, 81-82, 88-89, 110, 114-119, 141-142 |
@@ -30,7 +32,7 @@
 | lotb/plugins/socialfix.py           |       51 |        3 |     94% | 71, 78-79 |
 | lotb/plugins/tickets18.py           |      286 |       11 |     96% |76, 201, 238, 241-242, 244, 261, 276, 289, 314, 319 |
 | lotb/plugins/welcome.py             |       22 |        0 |    100% |           |
-| **TOTAL**                           | **2187** |  **218** | **90%** |           |
+| **TOTAL**                           | **2410** |  **259** | **89%** |           |
 
 3 empty files skipped.
 
