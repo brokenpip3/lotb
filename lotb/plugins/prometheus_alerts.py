@@ -59,7 +59,7 @@ class Plugin(PluginBase):
       alert_description = alert.get("annotations", {}).get("description", "No description")
       alert_active = alert.get("startsAt", "Unknown")
 
-      alert_hash = hash(f"{alert_name}{alert_severity}{alert_description}{alert_active}{str(labels)}")
+      alert_hash = hash(f"{alert_name}{alert_severity}{alert_description}{alert_active}{labels!s}")
       self.log_info(f"Name: {alert_name}, hash: {alert_hash}")
 
       try:

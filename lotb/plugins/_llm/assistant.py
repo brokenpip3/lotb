@@ -1,10 +1,7 @@
 import json
 import re
+from collections.abc import Callable
 from typing import Any
-from typing import Callable
-from typing import Dict
-from typing import List
-from typing import Optional
 from typing import TYPE_CHECKING
 
 from telegram import Update
@@ -20,6 +17,7 @@ from lotb.common.tools import ToolResult
 
 if TYPE_CHECKING:
   from lotb.common.plugin_class import PluginBase
+
   from .config import LLMConfig
 
 
@@ -30,14 +28,14 @@ class AssistantHandler:
     self.history = ConversationHistory(plugin, config.max_history)
     self.mcp = MCPManager(plugin, config.mcp_servers)
     self.tool_handler = ToolHandler(plugin, self.mcp)
-    self.pattern_actions: Dict[str, Callable] = {}
+    self.pattern_actions: dict[str, Callable] = {}
 
     system_prompt_template = config.system_prompt or ASSISTANT_DEFAULT_PROMPT
     self.system_prompt_builder = SystemPromptBuilder(system_prompt_template)
 
-    self.tools: Optional[List[Dict[str, Any]]] = None
-    self.resources: Optional[List[Dict[str, Any]]] = None
-    self.capabilities_summary: Optional[str] = None
+    self.tools: list[dict[str, Any]] | None = None
+    self.resources: list[dict[str, Any]] | None = None
+    self.capabilities_summary: str | None = None
 
   def initialize(self):
     self.history.create_table()
@@ -64,7 +62,7 @@ class AssistantHandler:
 
     await self.process_query(update, context, text)
 
-  async def _ensure_tools_loaded(self) -> List[Dict[str, Any]]:
+  async def _ensure_tools_loaded(self) -> list[dict[str, Any]]:
     if self.tools is None and self.config.mcp_servers:
       self.plugin.log_info("starting lazy loading of tools and resources")
       regular_tools = await self.mcp.load_all_tools()
@@ -90,7 +88,7 @@ class AssistantHandler:
 
     return self.tools or []
 
-  async def _available_tools(self, update: Update) -> List[Dict[str, Any]]:
+  async def _available_tools(self, update: Update) -> list[dict[str, Any]]:
     mcp_tools = await self._ensure_tools_loaded()
     if any(tool.get("function", {}).get("name", "").startswith("lotb_") for tool in mcp_tools):
       raise ValueError("MCP tool names cannot use the reserved lotb_ prefix")
@@ -123,7 +121,7 @@ class AssistantHandler:
 
     return "\n\n".join(summary_parts) if summary_parts else "no capabilities available at the moment"
 
-  async def _ensure_system_message(self, messages: List[Dict[str, Any]], tools=None):
+  async def _ensure_system_message(self, messages: list[dict[str, Any]], tools=None):
     capabilities = self.capabilities_summary or "no MCP capabilities configured"
     if tools:
       capabilities += "\nAvailable tools for this request:\n" + "\n".join(
@@ -137,8 +135,8 @@ class AssistantHandler:
     else:
       messages[0]["content"] = system_content
 
-  async def _get_llm_response(self, messages: List[Dict[str, Any]], tools: Optional[List[Dict[str, Any]]] = None):
-    kwargs: Dict[str, Any] = {"messages": messages, "model": self.config.model, "api_key": self.config.apikey}
+  async def _get_llm_response(self, messages: list[dict[str, Any]], tools: list[dict[str, Any]] | None = None):
+    kwargs: dict[str, Any] = {"messages": messages, "model": self.config.model, "api_key": self.config.apikey}
     if tools:
       kwargs["tools"] = tools
     response = await self.plugin.llm_completion(**kwargs)
@@ -149,10 +147,10 @@ class AssistantHandler:
 
   async def _handle_llm_conversation(
     self,
-    messages: List[Dict[str, Any]],
-    tools: Optional[List[Dict[str, Any]]] = None,
+    messages: list[dict[str, Any]],
+    tools: list[dict[str, Any]] | None = None,
     *,
-    update: Optional[Update] = None,
+    update: Update | None = None,
     context=None,
   ) -> str:
     await self._ensure_system_message(messages, tools)
@@ -202,13 +200,13 @@ class AssistantHandler:
     return "max tool call iterations reached"
 
   @staticmethod
-  def _local_summary(results: List[ToolResult]) -> str:
+  def _local_summary(results: list[ToolResult]) -> str:
     return "\n".join(
       result.data.get("message", json.dumps(result.data)) if result.ok else f"Action failed: {result.error}"
       for result in results
     )
 
-  def _get_special_command_handler(self, text: str) -> Optional[Callable]:
+  def _get_special_command_handler(self, text: str) -> Callable | None:
     commands = {
       ("tools", "tool"): self.show_tools,
       ("help",): self.show_help,
@@ -331,7 +329,7 @@ Servers:
           await self.plugin.reply_message(update, context, response)
     except Exception as e:
       await self.plugin.reply_message(
-        update, context, f"sorry, something went wrong while processing your request: {str(e)}"
+        update, context, f"sorry, something went wrong while processing your request: {e!s}"
       )
 
   async def execute(self, update: Update, context: ContextTypes.DEFAULT_TYPE):

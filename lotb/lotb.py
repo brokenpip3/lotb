@@ -14,6 +14,7 @@ from telegram.ext import MessageHandler
 
 from lotb.common.commands import parse_command
 from lotb.common.config import Config
+from lotb.common.plugin_class import PluginBase
 
 # see: https://github.com/encode/httpx/discussions/2765
 httpx_logger = logging.getLogger("httpx")
@@ -23,8 +24,8 @@ log_level = logging.DEBUG if os.getenv("LOTB_DEBUG") else logging.INFO
 logging.basicConfig(level=log_level, format="%(asctime)s - %(levelname)s - %(message)s", datefmt="%Y-%m-%d %H:%M:%S")
 logger = logging.getLogger("lotb")
 
-plugins = {}
-handlers = {}
+plugins: dict[str, PluginBase] = {}
+handlers: dict[str, CommandHandler] = {}
 application = None
 config = None
 
@@ -236,7 +237,7 @@ def main():
   if additional_plugins_dir:
     load_plugins(additional_plugins_dir, config)
 
-  for command, handler in handlers.items():
+  for handler in handlers.values():
     application.add_handler(handler)
 
   job_queue = application.job_queue

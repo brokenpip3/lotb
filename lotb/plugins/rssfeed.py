@@ -1,7 +1,6 @@
 # farewell https://github.com/brokenpip3/rtt
 from datetime import datetime
 from typing import Any
-from typing import List
 
 import feedparser
 from dateutil import parser
@@ -46,7 +45,7 @@ class Plugin(PluginBase):
     self.db_cursor.execute(query)
     self.connection.commit()
 
-  def get_last_articles_sorted(self, feed_url: str, num_articles: int) -> List[Any]:
+  def get_last_articles_sorted(self, feed_url: str, num_articles: int) -> list[Any]:
     feed = feedparser.parse(feed_url)
     sorted_entries = sorted(feed.entries, key=lambda entry: parser.parse(entry.published))
     last_articles = sorted_entries[:num_articles]

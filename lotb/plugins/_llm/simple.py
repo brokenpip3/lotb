@@ -1,6 +1,5 @@
 import re
-from typing import Callable
-from typing import Dict
+from collections.abc import Callable
 from typing import TYPE_CHECKING
 
 from telegram import Update
@@ -11,6 +10,7 @@ from .prompts import SIMPLE_LLM_ROLE
 
 if TYPE_CHECKING:
   from lotb.common.plugin_class import PluginBase
+
   from .config import LLMConfig
 
 
@@ -19,7 +19,7 @@ class SimpleLLMHandler:
     self.plugin = plugin
     self.config = config
     self.history = ConversationHistory(plugin, config.max_history)
-    self.pattern_actions: Dict[str, Callable] = {}
+    self.pattern_actions: dict[str, Callable] = {}
 
   def initialize(self):
     self.history.create_table()
@@ -87,8 +87,8 @@ class SimpleLLMHandler:
         await self.plugin.reply_message(update, context, "LLM error: Invalid response format")
 
     except Exception as e:
-      await self.plugin.reply_message(update, context, f"LLM error: {str(e)}")
-      self.plugin.log_error(f"LLM query failed: {str(e)}")
+      await self.plugin.reply_message(update, context, f"LLM error: {e!s}")
+      self.plugin.log_error(f"LLM query failed: {e!s}")
 
   async def execute(self, update: Update, context: ContextTypes.DEFAULT_TYPE):
     if await self.plugin.intercept_patterns(update, context, self.pattern_actions):

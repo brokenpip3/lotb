@@ -1,8 +1,8 @@
+from collections.abc import Awaitable
+from collections.abc import Callable
 from dataclasses import asdict
 from dataclasses import dataclass
 from typing import Any
-from typing import Awaitable
-from typing import Callable
 from typing import TYPE_CHECKING
 
 from jsonschema import Draft202012Validator

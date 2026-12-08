@@ -56,7 +56,7 @@ class Plugin(PluginBase):
   def extract_url_from_message(self, message_text: str) -> str:
     words = message_text.split()
     for word in words:
-      if word.startswith("http://") or word.startswith("https://"):
+      if word.startswith(("http://", "https://")):
         return word
     return ""
 

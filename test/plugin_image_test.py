@@ -162,8 +162,7 @@ async def test_list_images_grouped(mock_update, mock_context, image_plugin):
     await image_plugin.execute(mock_update, mock_context)
     mock_get_media.assert_called_once_with(mock_update.effective_chat.id)
 
-    args, kwargs = mock_update.message.reply_text.call_args
-    response = args[0]
+    response = mock_update.message.reply_text.call_args.args[0]
     assert "📁 Saved media:" in response
     assert "📷 images:" in response
     assert "  • sunrise" in response

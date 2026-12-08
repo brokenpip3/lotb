@@ -1,5 +1,4 @@
 import random
-from typing import Optional
 
 from telegram import Update
 from telegram.ext import ContextTypes
@@ -31,8 +30,8 @@ class Plugin(PluginBase):
     self.log_info("Quote plugin initialized.")
 
   async def add_quote(self, update: Update, context: ContextTypes.DEFAULT_TYPE, quote_text: str) -> None:
-    user_id: Optional[int] = update.effective_user.id if update.effective_user else None
-    chat_id: Optional[int] = update.effective_chat.id if update.effective_chat else None
+    user_id: int | None = update.effective_user.id if update.effective_user else None
+    chat_id: int | None = update.effective_chat.id if update.effective_chat else None
 
     if not update.message:
       return

@@ -1,6 +1,5 @@
+from collections.abc import Callable
 from datetime import datetime
-from typing import Callable
-from typing import Dict
 
 from telegram import Update
 from telegram.ext import ContextTypes
@@ -68,14 +67,14 @@ class Plugin(PluginBase):
     self.pattern_mapping = self._build_pattern_mapping()
     self.log_info(f"Memo plugin initialized with categories: {list(self.categories.keys())}")
 
-  def _build_pattern_mapping(self) -> Dict[str, str]:
+  def _build_pattern_mapping(self) -> dict[str, str]:
     pattern_mapping = {}
     for category, config in self.categories.items():
       for pattern in config["patterns"]:
         pattern_mapping[pattern.lower()] = category
     return pattern_mapping
 
-  def _build_pattern_actions(self) -> Dict[str, Callable]:
+  def _build_pattern_actions(self) -> dict[str, Callable]:
     pattern_actions = {}
     for category, config in self.categories.items():
       if config["reaction_patterns"]:

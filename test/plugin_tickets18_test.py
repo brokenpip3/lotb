@@ -439,12 +439,9 @@ async def test_now_reports_failed_venue_and_continues(plugin, cinema_http, mock_
 @pytest.mark.parametrize("edited", [False, True])
 @pytest.mark.asyncio
 async def test_real_telegram_add_command(plugin, mock_context, monkeypatch, edited):
-  from telegram import Chat
-  from telegram import Message
-  from telegram import MessageEntity
-  from telegram import Update
-  from telegram.ext import CommandHandler
-  from telegram.ext import ExtBot
+  from telegram import Chat, Message, MessageEntity, Update
+  from telegram.ext import CommandHandler, ExtBot
+
   from lotb.lotb import handle_command
 
   bot = MagicMock(spec=ExtBot)

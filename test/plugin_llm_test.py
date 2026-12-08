@@ -314,6 +314,7 @@ async def test_assistant_status_command(assistant_plugin, mock_update, mock_cont
 async def test_assistant_query(assistant_plugin, mock_update, mock_context):
   mock_update.message.text = "/llm question without a real answer"
   with (
+    patch.object(assistant_plugin.handler, "_ensure_tools_loaded", new=AsyncMock(return_value=[])),
     patch.object(assistant_plugin.handler, "_handle_llm_conversation", new_callable=AsyncMock) as mock_handle,
     patch("lotb.common.plugin_class.PluginBase.send_typing_action", new=AsyncMock()),
   ):
@@ -598,6 +599,7 @@ async def test_tool_handler_read_resource_content_types(assistant_plugin):
 
     res = await handler.read_resource("juve://stadium")
     assert res == "Forza Juve"
+    session.read_resource.assert_awaited_once_with("juve://stadium")
 
     mock_content_blob = MagicMock()
     mock_content_blob.blob = "trophy_image_blob"
@@ -773,11 +775,13 @@ async def test_assistant_local_reminder_without_mcp(assistant_plugin, mock_updat
   )
   first = SimpleNamespace(content=None, tool_calls=[call])
   final = SimpleNamespace(content="Reminder created", tool_calls=[])
-  with patch.object(
-    assistant_plugin.handler, "_get_llm_response", new=AsyncMock(side_effect=[(first, None), (final, None)])
-  ) as completion:
-    with patch.object(assistant_plugin, "send_typing_action", new_callable=AsyncMock):
-      await assistant_plugin.execute(mock_update, mock_context)
+  with (
+    patch.object(
+      assistant_plugin.handler, "_get_llm_response", new=AsyncMock(side_effect=[(first, None), (final, None)])
+    ) as completion,
+    patch.object(assistant_plugin, "send_typing_action", new_callable=AsyncMock),
+  ):
+    await assistant_plugin.execute(mock_update, mock_context)
   mock_context.job_queue.run_once.assert_called_once()
   assert reminder.db_cursor.execute("SELECT message, chat_id, user_id FROM reminders").fetchone() == (
     "Check the oven",
