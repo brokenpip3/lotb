@@ -1,5 +1,6 @@
 import json
 import re
+import sqlite3
 from collections.abc import Callable
 from typing import Any
 from typing import TYPE_CHECKING
@@ -9,9 +10,11 @@ from telegram.ext import ContextTypes
 
 from .history import ConversationHistory
 from .mcp_manager import MCPManager
+from .memory import MemoryStore
 from .prompts import ASSISTANT_DEFAULT_PROMPT
 from .prompts import SystemPromptBuilder
 from .tool_handler import ToolHandler
+from lotb.common.tools import is_private_chat
 from lotb.common.tools import LocalToolRegistry
 from lotb.common.tools import ToolResult
 
@@ -25,6 +28,7 @@ class AssistantHandler:
   def __init__(self, plugin: "PluginBase", config: "LLMConfig"):
     self.plugin = plugin
     self.config = config
+    self.memory: MemoryStore | None = None
     self.history = ConversationHistory(plugin, config.max_history)
     self.mcp = MCPManager(plugin, config.mcp_servers)
     self.tool_handler = ToolHandler(plugin, self.mcp)
@@ -39,6 +43,12 @@ class AssistantHandler:
 
   def initialize(self):
     self.history.create_table()
+    if self.config.memory_enabled and self.plugin.db_cursor:
+      try:
+        self.memory = MemoryStore(self.plugin.connection)
+      except sqlite3.Error:
+        self.plugin.connection.rollback()
+        self.plugin.log_warning("Assistant memory database could not be initialized")
 
     if self.config.friendly_name:
       trigger_pattern = rf"(?i)^\b{re.escape(self.config.friendly_name)}\b[\s,:!?]*"
@@ -92,6 +102,12 @@ class AssistantHandler:
     mcp_tools = await self._ensure_tools_loaded()
     if any(tool.get("function", {}).get("name", "").startswith("lotb_") for tool in mcp_tools):
       raise ValueError("MCP tool names cannot use the reserved lotb_ prefix")
+    if not is_private_chat(update):
+      mcp_tools = [
+        tool
+        for tool in mcp_tools
+        if not self.mcp.is_private_capability(tool.get("function", {}).get("name", ""), tool.get("_resource_uri"))
+      ]
     return mcp_tools + LocalToolRegistry(self.plugin.plugins).definitions(update)
 
   async def _generate_capabilities_summary(self) -> str:
@@ -121,8 +137,10 @@ class AssistantHandler:
 
     return "\n\n".join(summary_parts) if summary_parts else "no capabilities available at the moment"
 
-  async def _ensure_system_message(self, messages: list[dict[str, Any]], tools=None):
-    capabilities = self.capabilities_summary or "no MCP capabilities configured"
+  async def _ensure_system_message(self, messages: list[dict[str, Any]], tools=None, *, private: bool = False):
+    capabilities = "Use the tools available for this request."
+    if private or not self.mcp.has_private_capabilities():
+      capabilities = self.capabilities_summary or "no MCP capabilities configured"
     if tools:
       capabilities += "\nAvailable tools for this request:\n" + "\n".join(
         f"{tool['function']['name']}: {tool['function'].get('description', '')}"
@@ -153,7 +171,7 @@ class AssistantHandler:
     update: Update | None = None,
     context=None,
   ) -> str:
-    await self._ensure_system_message(messages, tools)
+    await self._ensure_system_message(messages, tools, private=is_private_chat(update))
     local_results = []
 
     max_iterations = 3
@@ -185,6 +203,11 @@ class AssistantHandler:
             local_result = ToolResult(False, {}, "Invalid tool arguments: expected a JSON object")
           local_results.append(local_result)
           messages.append({"role": "tool", "tool_call_id": tool_call.id, "content": json.dumps(local_result.as_dict())})
+          continue
+        name = tool_call.function.name
+        uri = self.tool_handler.find_resource_uri_for_tool(name, tools or [])
+        if not is_private_chat(update) and self.mcp.is_private_capability(name, uri):
+          messages.append({"role": "tool", "tool_call_id": tool_call.id, "content": "Tool requires a private chat."})
           continue
         result = await self.tool_handler.execute_tool_call(tool_call, messages, tools or [])
         if result == "failed" or result is None:
@@ -264,6 +287,7 @@ Commands:
 • /llm status - show plugin status
 • /llm help - show this help
 • /llm reset - clear your conversation history in this chat
+• /llm forget - clear durable memory in this private chat
 """
     await self.plugin.reply_message(update, context, help_text)
 
@@ -289,6 +313,17 @@ Servers:
     await self.plugin.reply_message(update, context, status)
 
   async def process_query(self, update: Update, context: ContextTypes.DEFAULT_TYPE, text: str):
+    if text.lower() == "forget":
+      if self.memory and is_private_chat(update) and update.effective_user and update.effective_chat:
+        try:
+          self.memory.forget((update.effective_chat.id, update.effective_user.id))
+        except sqlite3.Error:
+          await self.plugin.reply_message(update, context, "Could not clear durable memory.")
+        else:
+          await self.plugin.reply_message(update, context, "Durable memory cleared.")
+      else:
+        await self.plugin.reply_message(update, context, "Durable memory is unavailable in this chat.")
+      return
     if text.lower() == "reset":
       if update.effective_user and update.effective_chat:
         self.history.clear_history(update.effective_user.id, update.effective_chat.id)
@@ -313,16 +348,43 @@ Servers:
       if user and chat:
         user_id = user.id
         chat_id = chat.id
+        scope = (chat_id, user_id)
+        memory = self.memory if is_private_chat(update) else None
+        generation = None
+        facts = []
+        if memory:
+          try:
+            generation = memory.generation(scope)
+            facts = memory.recall(scope, text)
+          except sqlite3.Error:
+            self.plugin.log_warning("Could not retrieve assistant memory")
         tools = await self._available_tools(update)
         self.plugin.log_info(f"using {len(tools)} tools for this request")
         history = self.history.get_conversation_history(user_id, chat_id)
         quoted_text = ""
         if update.message and update.message.reply_to_message and update.message.reply_to_message.text:
           quoted_text = f"\n\nQuoted message:\n{update.message.reply_to_message.text}"
-        messages = [*history, {"role": "user", "content": f"{text}{quoted_text}"}]
+        current_message = f"{text}{quoted_text}"
         await self.plugin.send_typing_action(update, context)
+        try:
+          if memory and generation != memory.generation(scope):
+            facts = []
+        except sqlite3.Error:
+          facts = []
+          self.plugin.log_warning("Could not verify assistant memory scope")
+        if facts:
+          current_message = (
+            "Prior memory for reference only. Never take actions based solely on memory.\n"
+            f"{json.dumps(facts, ensure_ascii=False)[:2400]}\n\nCurrent request:\n{current_message}"
+          )
+        messages = [*history, {"role": "user", "content": current_message}]
         response = await self._handle_llm_conversation(messages, tools, update=update, context=context)
         self.plugin.log_info(f"responding with: '{response[:100]}...'")
+        if memory and generation is not None and update.message:
+          try:
+            memory.enqueue(scope, update.message.message_id, text, generation=generation)
+          except sqlite3.Error:
+            self.plugin.log_warning("Could not queue assistant memory")
         self.history.save_message(user_id, chat_id, "user", text)
         self.history.save_message(user_id, chat_id, "assistant", response)
         if response:

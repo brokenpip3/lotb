@@ -946,3 +946,89 @@ async def test_mixed_tool_failure_preserves_local_outcome(assistant_plugin, mock
   assert "failed" in result
   assert notes.db_cursor.execute("SELECT COUNT(*) FROM notes").fetchone()[0] == 1
   assert remote.call_args.args[0].id == "remote"
+
+
+@pytest.mark.asyncio
+async def test_private_mcp_tool_cannot_be_called_by_name_in_a_group(assistant_plugin, mock_update, mock_context):
+  handler = assistant_plugin.handler
+  server = handler.mcp.servers[0]
+  server["assistant_tools"] = ["private_action"]
+  handler.mcp.tool_to_server_map["private_action"] = server
+  handler.tools = [{"type": "function", "function": {"name": "private_action"}}]
+  mock_update.effective_chat.type = "group"
+  assert await handler._available_tools(mock_update) == []
+
+  call = MagicMock(id="private-call")
+  call.function.name = "private_action"
+  model_call = MagicMock(content="", tool_calls=[call])
+  final = MagicMock(content="Denied", tool_calls=[])
+  with (
+    patch.object(handler, "_get_llm_response", new=AsyncMock(side_effect=[(model_call, None), (final, None)])),
+    patch.object(handler.tool_handler, "execute_tool_call", new_callable=AsyncMock) as dispatch,
+  ):
+    messages = [{"role": "user", "content": "run the private action"}]
+    await handler._handle_llm_conversation(messages, [], update=mock_update, context=mock_context)
+  dispatch.assert_not_awaited()
+  assert messages[-1]["content"] == "Tool requires a private chat."
+
+  mock_update.effective_chat.type = "private"
+  assert await handler._available_tools(mock_update) == handler.tools
+
+
+@pytest.mark.asyncio
+async def test_private_assistant_remembers_after_transcript_eviction(assistant_plugin, mock_update, mock_context):
+  from types import SimpleNamespace
+
+  from lotb.plugins._llm.memory_jobs import MemoryJobs
+
+  handler = assistant_plugin.handler
+  handler.config.memory_enabled = True
+  handler.config.mcp_servers = []
+  handler.history.max_history = 2
+  handler.initialize()
+  assert handler.memory is not None
+  worker = MemoryJobs(handler.memory, assistant_plugin, handler.config)
+  mock_update.effective_chat.type = "private"
+  mock_update.message.message_id = 1
+  statement = "The release starts at nine AM"
+  extracted = json.dumps(
+    [{"subject": "release", "relation": "starts at", "target": "nine AM", "evidence": statement, "correction": False}]
+  )
+  response = SimpleNamespace(choices=[SimpleNamespace(message=SimpleNamespace(content=extracted))])
+  with (
+    patch.object(handler, "_handle_llm_conversation", new=AsyncMock(return_value="OK")) as conversation,
+    patch.object(assistant_plugin, "llm_completion", new=AsyncMock(return_value=response)),
+    patch.object(assistant_plugin, "send_typing_action", new_callable=AsyncMock),
+  ):
+    await handler.process_query(mock_update, mock_context, statement)
+    mock_update.message.message_id = 2
+    await handler.process_query(mock_update, mock_context, "Tell me a joke")
+    assert statement not in str(
+      handler.history.get_conversation_history(mock_update.effective_user.id, mock_update.effective_chat.id)
+    )
+    await worker.extract()
+    mock_update.message.message_id = 3
+    await handler.process_query(mock_update, mock_context, "When does the release start?")
+    assert "release starts at nine AM" in conversation.call_args.args[0][-1]["content"]
+
+    mock_update.effective_chat.type = "group"
+    mock_update.effective_chat.id += 1
+    await handler.process_query(mock_update, mock_context, "When does the release start?")
+    assert "nine AM" not in conversation.call_args.args[0][-1]["content"]
+
+
+def test_assistant_memory_job_registration_is_idempotent(assistant_plugin):
+  from telegram.ext import JobQueue
+
+  from lotb.plugins._llm.memory_jobs import MemoryJobs
+
+  handler = assistant_plugin.handler
+  handler.config.memory_enabled = True
+  handler.initialize()
+  assistant_plugin.memory_jobs = MemoryJobs(handler.memory, assistant_plugin, handler.config)
+  queue = JobQueue()
+  assistant_plugin.set_job_queue(queue)
+  assistant_plugin.set_job_queue(queue)
+  assert {job.name for job in queue.jobs()} == {"llm_memory_extract", "llm_memory_maintain"}
+  assert len(queue.jobs()) == 2
+  assert all(job.callback.__self__ is assistant_plugin for job in queue.jobs())

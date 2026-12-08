@@ -66,3 +66,19 @@ def test_registry_duplicate_names(tool_plugin, mock_update):
   other.get_tools.return_value = tool_plugin.get_tools()
   with pytest.raises(ValueError, match="Duplicate"):
     LocalToolRegistry({"one": tool_plugin, "two": other}).definitions(mock_update)
+
+
+@pytest.mark.asyncio
+async def test_private_assistant_tag_is_checked_at_listing_and_execution(tool_plugin, mock_update, mock_context):
+  tool = tool_plugin.get_tools()[0]
+  tool.tags = frozenset({"assistant"})
+  tool_plugin.get_tools = lambda: [tool]
+  registry = LocalToolRegistry({"example": tool_plugin})
+  mock_update.effective_chat.type = "group"
+  assert registry.definitions(mock_update) == []
+  assert not (await registry.execute(tool.name, {"id": 1}, mock_update, mock_context)).ok
+  tool_plugin.action.assert_not_awaited()
+
+  mock_update.effective_chat.type = "private"
+  assert registry.definitions(mock_update) == [tool.definition()]
+  assert (await registry.execute(tool.name, {"id": 1}, mock_update, mock_context)).ok

@@ -38,6 +38,10 @@ indent-width = 2
 "lotb/plugins/_llm/{assistant,mcp_manager,simple,tool_handler}.py" = ["BLE001"]
 "lotb/plugins/{prometheus_alerts,remindme,tickets18}.py" = ["BLE001"]
 
+[tool.ruff.lint.isort]
+force-single-line = true
+order-by-type = false
+
 [tool.ruff.format]
 exclude = ["*.md"]
 quote-style = "double"
