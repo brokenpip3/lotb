@@ -1,3 +1,5 @@
+from datetime import date
+
 from telegram import Update
 from telegram.ext import ContextTypes
 
@@ -41,6 +43,15 @@ class Plugin(PluginBase):
         self.delete_action,
       ),
     ]
+
+  def briefing_items(self, update: Update, _day: date) -> list[dict[str, int | str]] | None:
+    if self.db_cursor is None or update.effective_user is None:
+      return None
+    rows = self.db_cursor.execute(
+      "SELECT id, substr(note, 1, 240) FROM notes WHERE user_id = ? ORDER BY id DESC LIMIT 5",
+      (update.effective_user.id,),
+    )
+    return [{"id": note_id, "text": text} for note_id, text in rows]
 
   async def add_action(self, update, context, text: str) -> ToolResult:
     if not update.effective_user:

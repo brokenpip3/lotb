@@ -1,7 +1,10 @@
 import re
+import sqlite3
+from datetime import date
 from datetime import datetime
 from datetime import timedelta
 
+from apscheduler.jobstores.base import JobLookupError
 from telegram import Update
 from telegram.ext import ContextTypes
 from telegram.ext import JobQueue
@@ -12,12 +15,13 @@ from lotb.common.tools import ToolResult
 
 
 class Plugin(PluginBase):
-  def __init__(self):
+  def __init__(self) -> None:
     super().__init__(
       "remindme",
-      "set reminders with /remindme <delay> <message> or /remindme YYYY-MM-DD [HH:MM] <message> (default 09:00, server local time)",
+      "list or cancel your reminders with /remindme list or /remindme cancel <id>. Set reminders with /remindme <delay> <message> or /remindme YYYY-MM-DD [HH:MM] <message> (default 09:00, server local time)",
       require_auth=False,
     )
+    self._sending: set[int] = set()
 
   def initialize(self):
     self.initialize_plugin()
@@ -57,6 +61,20 @@ class Plugin(PluginBase):
       ),
       absolute_tool,
       plugin_tool(
+        "lotb_remindme_list",
+        "List up to ten of the requesting user's pending reminders in this chat, with their IDs.",
+        {},
+        self.list_reminders,
+        tags=frozenset({"assistant"}),
+      ),
+      plugin_tool(
+        "lotb_remindme_cancel",
+        "Cancel one pending reminder for the requesting user in this chat. Get its ID from lotb_remindme_list.",
+        {"reminder_id": {"type": "integer", "minimum": 1, "maximum": 2**63 - 1}},
+        self.cancel_reminder,
+        tags=frozenset({"assistant"}),
+      ),
+      plugin_tool(
         "lotb_remindme_create",
         "Create a reminder after a delay; months and years mean 30 and 365 days. Call lotb_remindme_current_time first when calculating a delay from a calendar date.",
         {
@@ -75,6 +93,17 @@ class Plugin(PluginBase):
       )
       return
     arguments = self.command_arguments(update).strip()
+    if arguments == "list" or arguments == "cancel" or arguments.startswith("cancel "):
+      if arguments == "list":
+        result = await self.list_reminders(update, context)
+      elif match_cancel := re.fullmatch(r"cancel +([0-9]{1,19})", arguments):
+        result = await self.cancel_reminder(update, context, int(match_cancel[1]))
+      else:
+        result = ToolResult(False, {}, "Use /remindme cancel <id>. Find IDs with /remindme list.")
+      await self.reply_message(
+        update, context, result.data["message"] if result.ok else result.error or "Action failed"
+      )
+      return
     absolute = re.fullmatch(r"(\d{4}-\d{2}-\d{2})(?:\s+(\d{1,2}:\S+))?(?:\s+(.*))?", arguments, re.DOTALL)
     if absolute:
       date, time, note = absolute.groups()
@@ -106,6 +135,67 @@ class Plugin(PluginBase):
     await self.reply_message(
       update, context, result.data["message"] if result.ok else result.error or "failed to set reminder"
     )
+
+  async def list_reminders(self, update: Update, context: ContextTypes.DEFAULT_TYPE) -> ToolResult:
+    if self.db_cursor is None or update.effective_chat is None or update.effective_user is None:
+      return ToolResult(False, {}, "Could not read reminders for this chat.")
+    rows = self.db_cursor.execute(
+      """SELECT id, remind_at, substr(message, 1, 120)
+         FROM reminders WHERE chat_id = ? AND user_id = ?
+         ORDER BY remind_at, id LIMIT 10""",
+      (update.effective_chat.id, update.effective_user.id),
+    )
+    reminders = [{"id": reminder_id, "remind_at": when, "text": text} for reminder_id, when, text in rows]
+    lines = [f"#{item['id']} · {item['remind_at']} · {item['text']}" for item in reminders]
+    message = "Pending reminders in this chat (up to 10):\n" + "\n".join(lines)
+    return ToolResult(
+      True, {"reminders": reminders, "message": message if lines else "You have no pending reminders here."}
+    )
+
+  async def cancel_reminder(self, update: Update, context: ContextTypes.DEFAULT_TYPE, reminder_id: int) -> ToolResult:
+    if type(reminder_id) is not int or not 1 <= reminder_id <= 2**63 - 1:
+      return ToolResult(False, {}, "Use /remindme cancel <id>. Find IDs with /remindme list.")
+    if self.connection is None or update.effective_chat is None or update.effective_user is None:
+      return ToolResult(False, {}, "Could not cancel reminders for this chat.")
+    scope = (reminder_id, update.effective_chat.id, update.effective_user.id)
+    try:
+      with self.connection:
+        row = self.connection.execute(
+          "SELECT id FROM reminders WHERE id = ? AND chat_id = ? AND user_id = ?", scope
+        ).fetchone()
+        if row is None:
+          return ToolResult(False, {}, "No pending reminder with that ID in this chat.")
+        if reminder_id in self._sending:
+          return ToolResult(False, {}, "This reminder is already being sent.")
+        self.connection.execute("DELETE FROM reminders WHERE id = ? AND chat_id = ? AND user_id = ?", scope)
+    except sqlite3.Error:
+      self.log_error("Could not delete the reminder")
+      return ToolResult(False, {}, "Could not cancel the reminder.")
+
+    if context.job_queue:
+      for job in context.job_queue.jobs():
+        if (
+          job.callback == self._send_reminder
+          and isinstance(job.data, dict)
+          and job.data.get("reminder_id") == reminder_id
+        ):
+          try:
+            job.schedule_removal()
+          except JobLookupError:
+            continue
+    return ToolResult(True, {"id": reminder_id, "message": f"Reminder #{reminder_id} canceled."})
+
+  def briefing_items(self, update: Update, day: date) -> list[dict[str, str]] | None:
+    if self.db_cursor is None or update.effective_chat is None or update.effective_user is None:
+      return None
+    rows = self.db_cursor.execute(
+      """SELECT remind_at, substr(message, 1, 240)
+         FROM reminders
+         WHERE chat_id = ? AND user_id = ? AND remind_at >= ? AND remind_at < ?
+         ORDER BY remind_at, id LIMIT 20""",
+      (update.effective_chat.id, update.effective_user.id, day.isoformat(), (day + timedelta(days=1)).isoformat()),
+    )
+    return [{"remind_at": remind_at, "message": message} for remind_at, message in rows]
 
   async def current_datetime(self, update, context) -> ToolResult:
     now = datetime.now().astimezone()
@@ -180,6 +270,7 @@ class Plugin(PluginBase):
             if absolute
             else f"reminder set for {amount}{unit} from now ({remind_at:%Y-%m-%d %H:%M})"
           ),
+          "id": reminder_id,
           "remind_at": remind_at.isoformat(),
         },
       )
@@ -207,6 +298,7 @@ class Plugin(PluginBase):
       return
 
     job = context.job
+    sending_id = None
     try:
       if not hasattr(job, "data") or not isinstance(job.data, dict):
         self.log_error("invalid job data format")
@@ -220,6 +312,15 @@ class Plugin(PluginBase):
         self.log_error("missing chat_id in job, this should not happen")
         return
 
+      reminder_id = job.data.get("reminder_id")
+      if reminder_id is not None:
+        if reminder_id in self._sending or self.db_cursor is None:
+          return
+        if not self.db_cursor.execute("SELECT id FROM reminders WHERE id = ?", (reminder_id,)).fetchone():
+          return
+        self._sending.add(reminder_id)
+        sending_id = reminder_id
+
       if job.chat_id is not None:
         await context.bot.send_message(
           chat_id=job.chat_id,
@@ -228,7 +329,7 @@ class Plugin(PluginBase):
         )
 
       if self.db_cursor:
-        if reminder_id := job.data.get("reminder_id"):
+        if reminder_id is not None:
           self.execute_query("DELETE FROM reminders WHERE id = ?", (reminder_id,))
         else:
           self.execute_query(
@@ -237,6 +338,9 @@ class Plugin(PluginBase):
           )
     except Exception as e:
       self.log_error(f"failed to send reminder: {e}")
+    finally:
+      if sending_id is not None:
+        self._sending.discard(sending_id)
 
   def set_job_queue(self, job_queue: JobQueue) -> None:
     if not self.db_cursor:
