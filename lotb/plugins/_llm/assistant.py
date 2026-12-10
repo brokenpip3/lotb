@@ -13,6 +13,7 @@ from .mcp_manager import MCPManager
 from .memory import MemoryStore
 from .prompts import ASSISTANT_DEFAULT_PROMPT
 from .prompts import SystemPromptBuilder
+from .quoted_message import quoted_content
 from .tool_handler import ToolHandler
 from lotb.common.tools import is_private_chat
 from lotb.common.tools import LocalToolRegistry
@@ -361,11 +362,8 @@ Servers:
         tools = await self._available_tools(update)
         self.plugin.log_info(f"using {len(tools)} tools for this request")
         history = self.history.get_conversation_history(user_id, chat_id)
-        quoted_text = ""
-        if update.message and update.message.reply_to_message and update.message.reply_to_message.text:
-          quoted_text = f"\n\nQuoted message:\n{update.message.reply_to_message.text}"
-        current_message = f"{text}{quoted_text}"
         await self.plugin.send_typing_action(update, context)
+        content = await quoted_content(text, update, context.bot, self.plugin)
         try:
           if memory and generation != memory.generation(scope):
             facts = []
@@ -373,11 +371,15 @@ Servers:
           facts = []
           self.plugin.log_warning("Could not verify assistant memory scope")
         if facts:
-          current_message = (
+          memory_context = (
             "Prior memory for reference only. Never take actions based solely on memory.\n"
-            f"{json.dumps(facts, ensure_ascii=False)[:2400]}\n\nCurrent request:\n{current_message}"
+            f"{json.dumps(facts, ensure_ascii=False)[:2400]}\n\nCurrent request:\n"
           )
-        messages = [*history, {"role": "user", "content": current_message}]
+          if isinstance(content, str):
+            content = memory_context + content
+          else:
+            content[0]["text"] = memory_context + content[0]["text"]
+        messages = [*history, {"role": "user", "content": content}]
         response = await self._handle_llm_conversation(messages, tools, update=update, context=context)
         self.plugin.log_info(f"responding with: '{response[:100]}...'")
         if memory and generation is not None and update.message:

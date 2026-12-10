@@ -7,6 +7,7 @@ from telegram.ext import ContextTypes
 
 from .history import ConversationHistory
 from .prompts import SIMPLE_LLM_ROLE
+from .quoted_message import quoted_content
 
 if TYPE_CHECKING:
   from lotb.common.plugin_class import PluginBase
@@ -60,18 +61,15 @@ class SimpleLLMHandler:
         await self.plugin.reply_message(update, context, "Conversation history cleared.")
         return
 
-      quoted_text = ""
-      if update.message and update.message.reply_to_message and update.message.reply_to_message.text:
-        quoted_text = f"\n\nQuoted message:\n{update.message.reply_to_message.text}"
-
+      await self.plugin.send_typing_action(update, context)
+      content = await quoted_content(query, update, context.bot, self.plugin)
       history = self.history.get_conversation_history(user_id, chat_id)
       messages = [
         {"role": "system", "content": SIMPLE_LLM_ROLE},
         *history,
-        {"role": "user", "content": f"{query}{quoted_text}"},
+        {"role": "user", "content": content},
       ]
 
-      await self.plugin.send_typing_action(update, context)
       response = await self.plugin.llm_completion(
         messages=messages,
         model=self.config.model,

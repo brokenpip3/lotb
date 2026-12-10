@@ -121,3 +121,97 @@ async def test_readwise_tool_outcomes(status, ok, tmp_path, mock_update, mock_co
   assert result.ok is ok
   plugin.admin_ids = []
   assert LocalToolRegistry({"readwise": plugin}).definitions(mock_update) == []
+
+
+@pytest.mark.asyncio
+async def test_daily_briefing_is_private_and_scoped(tmp_path, mock_update, mock_context):
+  from datetime import datetime
+  from datetime import timedelta
+
+  from lotb.plugins.llm import Plugin as LLMPlugin
+
+  user_id = mock_update.effective_user.id
+  chat_id = mock_update.effective_chat.id
+  llm = LLMPlugin()
+  config = MagicMock()
+  config.get.side_effect = lambda key, default=None: {
+    "plugins.llm": {"assistant": True, "briefing": True, "model": "test", "apikey": "test"},
+  }.get(key, default)
+  llm.set_config(config)
+  llm.initialize()
+  notes = load_plugin("notes", tmp_path, user_id)
+  reminders = load_plugin("remindme", tmp_path, user_id)
+  llm.set_plugins({"llm": llm, "notes": notes, "remindme": reminders})
+  notes.execute_query(
+    "INSERT INTO notes(user_id, note) VALUES (?, ?), (?, ?)",
+    (user_id, "Bring the Juventus scarf", user_id + 1, "Pack the Avengers comic"),
+  )
+  today = datetime.now().replace(hour=12, minute=0, second=0, microsecond=0)
+  for chat, user, message, when in [
+    (chat_id, user_id, "Check the Juventus lineup", today),
+    (chat_id + 1, user_id, "Book group tickets for the derby", today),
+    (chat_id, user_id + 1, "Pick up Thor's hammer", today),
+    (chat_id, user_id, "Watch tomorrow's Juventus replay", today + timedelta(days=1)),
+  ]:
+    reminders.execute_query(
+      """INSERT INTO reminders(chat_id, user_id, message, remind_at, original_message_id, requester_username)
+         VALUES (?, ?, ?, ?, 0, '')""",
+      (chat, user, message, when.isoformat(sep=" ")),
+    )
+  registry = LocalToolRegistry(llm.plugins)
+  name = "lotb_daily_briefing"
+  mock_update.effective_chat.type = "group"
+  assert name not in {tool["function"]["name"] for tool in registry.definitions(mock_update)}
+  assert not (await registry.execute(name, {}, mock_update, mock_context)).ok
+
+  mock_update.effective_chat.type = "private"
+  assert name in {tool["function"]["name"] for tool in registry.definitions(mock_update)}
+  result = await registry.execute(name, {}, mock_update, mock_context)
+  assert result.ok
+  assert [entry["message"] for entry in result.data["reminders"]] == ["Check the Juventus lineup"]
+  assert [entry["text"] for entry in result.data["notes"]] == ["Bring the Juventus scarf"]
+
+  notes.admin_ids = []
+  result = await registry.execute(name, {}, mock_update, mock_context)
+  assert "notes" not in result.data
+  assert "notes" in result.data["unavailable"]
+
+
+@pytest.mark.asyncio
+async def test_daily_briefing_job_is_opt_in_and_sends_only_to_allowed_admin(mock_context):
+  from lotb.plugins.llm import Plugin as LLMPlugin
+
+  plugin = LLMPlugin()
+  queue = MagicMock()
+  settings = {"assistant": True}
+  config = MagicMock()
+  config.get.side_effect = lambda key, default=None: {
+    "core.admins": ["123", 456, 123, -100],
+    "plugins.llm": settings,
+  }.get(key, default)
+  plugin.set_config(config)
+  plugin.initialize()
+  plugin.set_job_queue(queue)
+  queue.run_daily.assert_not_called()
+  assert plugin.get_tools() == []
+
+  settings["briefing"] = True
+  settings["auth_group_enabled"] = True
+  settings["auth_groups_ids"] = [123]
+  plugin.set_config(config)
+  plugin.initialize()
+  queue.get_jobs_by_name.return_value = ()
+  plugin.set_job_queue(queue)
+  queue.run_daily.assert_called_once()
+  callback, scheduled_at = queue.run_daily.call_args.args
+  assert scheduled_at.hour == 9
+  assert scheduled_at.tzinfo is not None
+
+  reminders = MagicMock()
+  reminders.briefing_items.return_value = [{"remind_at": "2026-12-10 14:30:00", "message": "Check the Juventus lineup"}]
+  plugin.set_plugins({"remindme": reminders})
+  await callback(mock_context)
+  mock_context.bot.send_message.assert_awaited_once()
+  sent = mock_context.bot.send_message.call_args.kwargs
+  assert sent["chat_id"] == 123
+  assert "14:30" in sent["text"] and "Check the Juventus lineup" in sent["text"]

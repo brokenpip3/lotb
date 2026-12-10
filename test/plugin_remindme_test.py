@@ -341,3 +341,48 @@ async def test_absolute_reminder_tool(mock_update, mock_context, remindme_plugin
     result = await tool.handler(mock_update, mock_context, {"date": "2028-02-29", "message": "Check oven"})
   assert result.ok
   assert result.data["remind_at"] == "2028-02-29T09:00:00"
+
+
+@pytest.mark.asyncio
+async def test_list_and_cancel_only_the_requesters_reminder(mock_update, mock_context):
+  plugin = Plugin()
+  config = MagicMock()
+  config.get.side_effect = lambda key, default=None: default
+  plugin.set_config(config)
+  plugin.initialize()
+  chat_id = mock_update.effective_chat.id
+  user_id = mock_update.effective_user.id
+  for chat, user, text in [
+    (chat_id, user_id, "Watch Juventus"),
+    (chat_id, user_id + 1, "Return Thor’s hammer"),
+    (chat_id + 1, user_id, "Book derby tickets"),
+  ]:
+    plugin.execute_query(
+      """INSERT INTO reminders(chat_id, user_id, message, remind_at, original_message_id, requester_username)
+         VALUES (?, ?, ?, ?, 1, 'user')""",
+      (chat, user, text, (datetime.now() + timedelta(days=1)).isoformat(sep=" ")),
+    )
+  queued = MagicMock(callback=plugin._send_reminder, data={"reminder_id": 1})
+  unrelated = MagicMock(callback=plugin._send_reminder, data={"reminder_id": 2})
+  mock_context.job_queue.jobs.return_value = (queued, unrelated)
+  mock_update.message.text = "/remindme list"
+  await plugin.execute(mock_update, mock_context)
+  listing = mock_update.message.reply_text.call_args.args[0]
+  assert "Watch Juventus" in listing
+  assert "Return Thor’s hammer" not in listing
+  assert "Book derby tickets" not in listing
+
+  mock_update.message.text = "/remindme cancel 2"
+  await plugin.execute(mock_update, mock_context)
+  assert plugin.db_cursor.execute("SELECT id FROM reminders WHERE id = 2").fetchone() == (2,)
+  unrelated.schedule_removal.assert_not_called()
+
+  mock_update.message.text = "/remindme cancel 1"
+  await plugin.execute(mock_update, mock_context)
+  queued.schedule_removal.assert_called_once()
+  assert plugin.db_cursor.execute("SELECT id FROM reminders ORDER BY id").fetchall() == [(2,), (3,)]
+
+  queued.chat_id = chat_id
+  mock_context.job = queued
+  await plugin._send_reminder(mock_context)
+  mock_context.bot.send_message.assert_not_called()

@@ -40,3 +40,4 @@ enabled = true
 enabled = false
 assistant = false
 memory = false
+briefing = false

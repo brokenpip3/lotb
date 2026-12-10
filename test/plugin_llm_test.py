@@ -952,21 +952,21 @@ async def test_mixed_tool_failure_preserves_local_outcome(assistant_plugin, mock
 async def test_private_mcp_tool_cannot_be_called_by_name_in_a_group(assistant_plugin, mock_update, mock_context):
   handler = assistant_plugin.handler
   server = handler.mcp.servers[0]
-  server["assistant_tools"] = ["private_action"]
-  handler.mcp.tool_to_server_map["private_action"] = server
-  handler.tools = [{"type": "function", "function": {"name": "private_action"}}]
+  server["assistant_tools"] = ["get_avengers_roster"]
+  handler.mcp.tool_to_server_map["get_avengers_roster"] = server
+  handler.tools = [{"type": "function", "function": {"name": "get_avengers_roster"}}]
   mock_update.effective_chat.type = "group"
   assert await handler._available_tools(mock_update) == []
 
   call = MagicMock(id="private-call")
-  call.function.name = "private_action"
+  call.function.name = "get_avengers_roster"
   model_call = MagicMock(content="", tool_calls=[call])
   final = MagicMock(content="Denied", tool_calls=[])
   with (
     patch.object(handler, "_get_llm_response", new=AsyncMock(side_effect=[(model_call, None), (final, None)])),
     patch.object(handler.tool_handler, "execute_tool_call", new_callable=AsyncMock) as dispatch,
   ):
-    messages = [{"role": "user", "content": "run the private action"}]
+    messages = [{"role": "user", "content": "Show me the Avengers roster"}]
     await handler._handle_llm_conversation(messages, [], update=mock_update, context=mock_context)
   dispatch.assert_not_awaited()
   assert messages[-1]["content"] == "Tool requires a private chat."
@@ -990,9 +990,17 @@ async def test_private_assistant_remembers_after_transcript_eviction(assistant_p
   worker = MemoryJobs(handler.memory, assistant_plugin, handler.config)
   mock_update.effective_chat.type = "private"
   mock_update.message.message_id = 1
-  statement = "The release starts at nine AM"
+  statement = "The Juventus derby starts at nine AM"
   extracted = json.dumps(
-    [{"subject": "release", "relation": "starts at", "target": "nine AM", "evidence": statement, "correction": False}]
+    [
+      {
+        "subject": "Juventus derby",
+        "relation": "starts at",
+        "target": "nine AM",
+        "evidence": statement,
+        "correction": False,
+      }
+    ]
   )
   response = SimpleNamespace(choices=[SimpleNamespace(message=SimpleNamespace(content=extracted))])
   with (
@@ -1002,18 +1010,18 @@ async def test_private_assistant_remembers_after_transcript_eviction(assistant_p
   ):
     await handler.process_query(mock_update, mock_context, statement)
     mock_update.message.message_id = 2
-    await handler.process_query(mock_update, mock_context, "Tell me a joke")
+    await handler.process_query(mock_update, mock_context, "Tell me a joke about Hulk")
     assert statement not in str(
       handler.history.get_conversation_history(mock_update.effective_user.id, mock_update.effective_chat.id)
     )
     await worker.extract()
     mock_update.message.message_id = 3
-    await handler.process_query(mock_update, mock_context, "When does the release start?")
-    assert "release starts at nine AM" in conversation.call_args.args[0][-1]["content"]
+    await handler.process_query(mock_update, mock_context, "When does the Juventus derby start?")
+    assert "Juventus derby starts at nine AM" in conversation.call_args.args[0][-1]["content"]
 
     mock_update.effective_chat.type = "group"
     mock_update.effective_chat.id += 1
-    await handler.process_query(mock_update, mock_context, "When does the release start?")
+    await handler.process_query(mock_update, mock_context, "When does the Juventus derby start?")
     assert "nine AM" not in conversation.call_args.args[0][-1]["content"]
 
 
@@ -1032,3 +1040,203 @@ def test_assistant_memory_job_registration_is_idempotent(assistant_plugin):
   assert {job.name for job in queue.jobs()} == {"llm_memory_extract", "llm_memory_maintain"}
   assert len(queue.jobs()) == 2
   assert all(job.callback.__self__ is assistant_plugin for job in queue.jobs())
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("fixture_name", ["simple_plugin", "assistant_plugin"])
+@pytest.mark.parametrize(
+  ("chat_type", "enabled", "listed", "allowed"),
+  [
+    ("private", False, False, True),
+    ("group", False, True, False),
+    ("group", True, False, False),
+    ("group", True, True, True),
+    ("supergroup", True, True, True),
+  ],
+)
+async def test_llm_passes_quoted_photo_and_caption(
+  fixture_name, chat_type, enabled, listed, allowed, request, mock_update, mock_context
+):
+  from telegram import PhotoSize
+
+  plugin = request.getfixturevalue(fixture_name)
+  mock_update.effective_chat.type = chat_type
+  plugin.auth_group_enabled = enabled
+  plugin.auth_group_ids = [mock_update.effective_chat.id] if listed else []
+  mock_update.message.text = "/llm What is this?"
+  mock_update.message.reply_to_message = MagicMock()
+  quoted = mock_update.message.reply_to_message
+  quoted.text = None
+  quoted.caption = "Seen outside the Juventus stadium"
+  quoted.photo = (PhotoSize("small", "s", 90, 90), PhotoSize("large", "l", 640, 640))
+  photo_file = MagicMock()
+  photo_file.file_size = 3
+  photo_file.download_as_bytearray = AsyncMock(return_value=bytearray(b"\xff\xd8\xff"))
+  mock_context.bot.get_file = AsyncMock(return_value=photo_file)
+  response = MagicMock()
+  response.choices[0].message.content = "A Juventus scarf"
+  response.choices[0].message.tool_calls = []
+  with (
+    patch.object(plugin, "llm_completion", new=AsyncMock(return_value=response)) as completion,
+    patch.object(plugin, "send_typing_action", new_callable=AsyncMock),
+  ):
+    if fixture_name == "assistant_plugin":
+      plugin.handler.tools = []
+    await plugin.execute(mock_update, mock_context)
+
+  if not allowed:
+    mock_context.bot.get_file.assert_not_awaited()
+    completion.assert_not_awaited()
+    assert "Quoted photos require" in mock_update.message.reply_text.call_args.args[0]
+    return
+
+  mock_context.bot.get_file.assert_awaited_once_with("large")
+  assert completion.call_args.kwargs["messages"][-1]["content"] == [
+    {"type": "text", "text": "What is this?\n\nQuoted message:\nSeen outside the Juventus stadium"},
+    {"type": "image_url", "image_url": {"url": "data:image/jpeg;base64,/9j/"}},
+  ]
+  scope = (mock_update.effective_user.id, mock_update.effective_chat.id)
+  assert plugin.handler.history.get_conversation_history(*scope)[0]["content"] == "What is this?"
+
+
+@pytest.mark.asyncio
+async def test_mcp_discovery_connects_and_maps_tools_and_resources():
+  from contextlib import asynccontextmanager
+  from types import SimpleNamespace
+
+  from lotb.plugins._llm.mcp_manager import MCPManager
+
+  server = {"name": "avengers", "url": "https://avengers.example", "auth_value": "fake-token"}
+  manager = MCPManager(MagicMock(), [server])
+  tool = {"type": "function", "function": {"name": "get_avengers_roster"}}
+  resource = SimpleNamespace(
+    uri="avengers://roster", name="Avengers roster", description="Active Avengers", mimeType="text/plain"
+  )
+  session = MagicMock()
+  session.initialize = AsyncMock()
+  session.list_resources = AsyncMock(return_value=SimpleNamespace(resources=[resource]))
+  http_client = MagicMock()
+  read, write = object(), object()
+
+  @asynccontextmanager
+  async def managed(value):
+    yield value
+
+  path = "lotb.plugins._llm.mcp_manager"
+  with (
+    patch(f"{path}.create_mcp_http_client", side_effect=lambda **_: managed(http_client)) as client_factory,
+    patch(f"{path}.streamable_http_client", side_effect=lambda **_: managed((read, write))) as transport,
+    patch(f"{path}.ClientSession", side_effect=lambda *_: managed(session)) as session_factory,
+    patch(f"{path}.load_mcp_tools", new=AsyncMock(return_value=[tool])) as load_tools,
+  ):
+    assert await manager.load_all_tools() == [tool]
+    client_factory.assert_called_once_with(headers={"Authorization": "Bearer fake-token"})
+    transport.assert_called_once_with(url="https://avengers.example/mcp", http_client=http_client)
+    session_factory.assert_called_once_with(read, write)
+    session.initialize.assert_awaited_once()
+    load_tools.assert_awaited_once_with(session=session, format="openai")
+
+    assert await manager.load_all_resources() == [
+      {
+        "uri": "avengers://roster",
+        "name": "Avengers roster",
+        "description": "Active Avengers",
+        "mimeType": "text/plain",
+      }
+    ]
+
+    session.initialize.side_effect = RuntimeError("Avengers Tower is offline")
+    assert await manager.load_all_tools() == []
+    load_tools.assert_awaited_once()
+
+  assert manager.tool_to_server_map == {"get_avengers_roster": server}
+  assert manager.resource_to_server_map == {"avengers://roster": server}
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+  ("contents", "expected"),
+  [
+    (b"\x89PNG\r\n\x1a\n", "data:image/png;base64,"),
+    (b"RIFF\x00\x00\x00\x00WEBP", "data:image/webp;base64,"),
+    (b"SURPRISE", None),
+  ],
+)
+async def test_quoted_photo_format(contents, expected, simple_plugin, mock_update, mock_context):
+  from telegram import PhotoSize
+
+  from lotb.plugins._llm.quoted_message import quoted_content
+
+  mock_update.effective_chat.type = "private"
+  mock_update.message.reply_to_message = MagicMock(text=None, caption=None, photo=(PhotoSize("pic", "p", 24, 24),))
+  photo_file = MagicMock(file_size=len(contents), download_as_bytearray=AsyncMock(return_value=bytearray(contents)))
+  mock_context.bot.get_file = AsyncMock(return_value=photo_file)
+  if expected is None:
+    with pytest.raises(ValueError, match="unsupported image format"):
+      await quoted_content("What's that?", mock_update, mock_context.bot, simple_plugin)
+  else:
+    parts = await quoted_content("What's that?", mock_update, mock_context.bot, simple_plugin)
+    assert parts[1]["image_url"]["url"].startswith(expected)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+  ("stage", "error"),
+  [
+    ("photo", "exceeds the 10 MiB limit"),
+    ("file", "exceeds the 10 MiB limit"),
+    ("download", "exceeds the 10 MiB limit"),
+    ("telegram", "Could not download the quoted photo"),
+  ],
+)
+async def test_quoted_photo_rejects_failed_downloads(stage, error, simple_plugin, mock_update, mock_context):
+  from telegram import PhotoSize
+  from telegram.error import BadRequest
+
+  from lotb.plugins._llm import quoted_message
+
+  mock_update.effective_chat.type = "private"
+  mock_update.message.reply_to_message = MagicMock(
+    text=None, caption=None, photo=(PhotoSize("big", "b", 128, 128, 5 if stage == "photo" else None),)
+  )
+  download = AsyncMock(return_value=bytearray(b"12345"))
+  file = MagicMock(file_size=5 if stage == "file" else None, download_as_bytearray=download)
+  mock_context.bot.get_file = AsyncMock(return_value=file)
+  if stage == "telegram":
+    download.side_effect = BadRequest("The Juventus photo vanished")
+  with (
+    patch.object(quoted_message, "MAX_PHOTO_BYTES", 4),
+    pytest.raises(ValueError, match=error),
+  ):
+    await quoted_message.quoted_content("What's that?", mock_update, mock_context.bot, simple_plugin)
+  if stage == "photo":
+    mock_context.bot.get_file.assert_not_awaited()
+  if stage in ("photo", "file"):
+    download.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_memory_worker_retries_a_missing_model_response(assistant_plugin, request):
+  import sqlite3
+  from types import SimpleNamespace
+
+  from lotb.plugins._llm.memory import MemoryStore
+  from lotb.plugins._llm.memory_jobs import MemoryJobs
+
+  store = MemoryStore(sqlite3.connect(":memory:"))
+  request.addfinalizer(store.db.close)
+  worker = MemoryJobs(store, assistant_plugin, assistant_plugin.config_handler)
+  store.enqueue((17, 7), 12, "I watch Juventus matches with Alex.")
+  response = SimpleNamespace(choices=[SimpleNamespace(message=SimpleNamespace(content=None))])
+  with patch.object(assistant_plugin, "llm_completion", new=AsyncMock(return_value=response)) as completion:
+    await worker.extract()
+    completion.assert_awaited_once()
+  assert store.recall((17, 7), "Juventus") == []
+  assert store.claim() is None
+
+  with store.db:
+    store.db.execute("UPDATE assistant_memory_jobs SET available_at = 0")
+  job = store.claim()
+  assert job is not None
+  assert job.attempt == 2
+  assert job.text == "I watch Juventus matches with Alex."
